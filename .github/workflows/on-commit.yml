@@ -51,6 +51,7 @@ jobs:
           flow: on-commit
           release: auto
           install-premise: pre-built
+          premise-version: v0.11.1
       - name: Initialize submodules before matrix root hooks
         if: steps.plan.outputs.mode == 'matrix' && steps.plan.outputs.submodules == 'recursive'
         run: git submodule update --init --recursive
@@ -80,7 +81,11 @@ jobs:
       - name: Ensure unzip and sh are on PATH on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\usr\bin'
+        run: |
+          Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\usr\bin'
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
       - name: Run complete flow
         uses: cloudvoyant/premise@v0
         with:
@@ -88,6 +93,7 @@ jobs:
           flow: on-commit
           release: none
           install-premise: ${{ runner.os == 'Windows' && 'build' || 'pre-built' }}
+          premise-version: v0.11.1
           channel: rc
           version: ${{ needs.plan.outputs.version }}
           output-dir: ${{ runner.temp }}/premise-files
@@ -117,7 +123,11 @@ jobs:
       - name: Ensure unzip and sh are on PATH on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\usr\bin'
+        run: |
+          Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\usr\bin'
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+          }
       - name: Run scoped complete flow
         uses: cloudvoyant/premise@v0
         with:
@@ -125,6 +135,7 @@ jobs:
           flow: on-commit
           release: none
           install-premise: ${{ runner.os == 'Windows' && 'build' || 'pre-built' }}
+          premise-version: v0.11.1
           project: ${{ matrix.project }}
           platform: ${{ matrix.platform }}
           skip-root: true
@@ -190,6 +201,7 @@ jobs:
           flow: on-commit
           release: none
           install-premise: pre-built
+          premise-version: v0.11.1
           channel: rc
           version: ${{ needs.plan.outputs.version }}
           files-dir: ${{ needs.plan.outputs.native == 'true' && format('{0}/premise-files', runner.temp) || '' }}
@@ -225,6 +237,7 @@ jobs:
           flow: on-commit
           release: none
           install-premise: pre-built
+          premise-version: v0.11.1
           channel: rc
           version: ${{ needs.plan.outputs.version }}
 
@@ -249,6 +262,7 @@ jobs:
         with:
           setup-only: true
           install-premise: pre-built
+          premise-version: v0.11.1
       - name: Authenticate infrastructure providers
         env:
           PM_CI_VARS: ${{ toJSON(vars) }}

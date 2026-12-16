@@ -45,6 +45,7 @@ jobs:
           command: plan
           flow: on-deploy
           install-premise: pre-built
+          premise-version: v0.11.1
 
   deploy:
     needs: plan
@@ -63,6 +64,7 @@ jobs:
         with:
           setup-only: true
           install-premise: pre-built
+          premise-version: v0.11.1
       - name: Authenticate infrastructure providers
         env:
           PM_CI_VARS: ${{ toJSON(vars) }}
