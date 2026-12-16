@@ -49,9 +49,11 @@ run = [
 ]
 
 [tasks.format]
+depends = ["//:install"]
 dir = "{{config_root}}/../.."
 run = "bunx --no-install prettier --write e2e/desktop"
 
 [tasks."format:check"]
+depends = ["//:install"]
 dir = "{{config_root}}/../.."
 run = "bunx --no-install prettier --check e2e/desktop"

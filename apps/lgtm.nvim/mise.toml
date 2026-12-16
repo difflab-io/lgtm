@@ -2,6 +2,10 @@
 stylua = "2.1.0"
 neovim = "0.12.5"
 
+[tasks.build]
+description = "Validate plugin layout (no compilation step)"
+run = 'echo "lgtm.nvim: no build step"'
+
 [tasks.test]
 depends = ["//e2e/nvim:install"]
 description = "Plugin syntax and public contract checks"

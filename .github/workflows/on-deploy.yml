@@ -1,4 +1,3 @@
----
 name: On Deploy
 
 "on":
@@ -6,25 +5,89 @@ name: On Deploy
     inputs:
       environment:
         description: Target environment
-        required: false
+        type: choice
+        options: [shared, dev, stage, prod, preview]
         default: stage
+      branch:
+        description: Feature branch for a preview
+        default: ""
 
 permissions:
   contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment }}-${{ inputs.environment == 'preview' && (inputs.branch || github.ref_name) || 'persistent' }}
+  cancel-in-progress: false
+
+env:
+  PM_ENV: ${{ inputs.environment }}
+  PREVIEW_BRANCH: ${{ inputs.environment == 'preview' && (inputs.branch || github.ref_name) || '' }}
+  PM_BRANCH: ${{ inputs.environment == 'preview' && (inputs.branch || github.ref_name) || '' }}
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      has_infra: ${{ steps.plan.outputs.has_infra }}
+      has_env_infra: ${{ steps.plan.outputs.has_env_infra }}
+      has_shared_infra: ${{ steps.plan.outputs.has_shared_infra }}
+      has_submodules: ${{ steps.plan.outputs.has_submodules }}
+      submodules: ${{ steps.plan.outputs.submodules }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.branch || github.sha }}
+          persist-credentials: false
+      - uses: cloudvoyant/premise@v0
+        id: plan
+        with:
+          command: plan
+          flow: on-deploy
+          install-premise: pre-built
+          premise-version: v0.11.1
+
   deploy:
+    needs: plan
+    if: >-
+      (inputs.environment == 'shared' && needs.plan.outputs.has_shared_infra == 'true') ||
+      (inputs.environment != 'shared' && needs.plan.outputs.has_env_infra == 'true')
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.branch || github.sha }}
+          submodules: ${{ needs.plan.outputs.submodules }}
           persist-credentials: false
-
-      - name: Run on-release flow
-        uses: cloudvoyant/premise@v0
+      - uses: cloudvoyant/premise@v0
         with:
-          flow: on-release
-          environment: ${{ inputs.environment }}
-          install-premise: build
+          setup-only: true
+          install-premise: pre-built
+          premise-version: v0.11.1
+      - name: Authenticate infrastructure providers
+        env:
+          PM_CI_VARS: ${{ toJSON(vars) }}
+          PREMISE_CI_SECRETS: ${{ secrets.PREMISE_CI_SECRETS }}
+        run: mise exec -- pm infra auth --ci --env "$PM_ENV" --env-file "$GITHUB_ENV"
+      - name: Inspect environment
+        if: inputs.environment != 'shared'
+        id: infrastructure
+        run: |
+          echo "exists=$(pm infra exists --env "$PM_ENV" --branch "$PM_BRANCH")" >> "$GITHUB_OUTPUT"
+          echo "PM_RELEASE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Prepare infrastructure
+        run: pm infra setup --env "$PM_ENV" --branch "$PM_BRANCH"
+      - name: Migrate existing environment
+        if: inputs.environment != 'shared' && steps.infrastructure.outputs.exists == 'true'
+        run: pm migrate --env "$PM_ENV" --branch "$PM_BRANCH"
+      - name: Preview infrastructure
+        run: pm infra plan --env "$PM_ENV" --branch "$PM_BRANCH"
+      - name: Apply infrastructure
+        run: pm infra apply --env "$PM_ENV" --branch "$PM_BRANCH" --yes
+      - name: Migrate new environment
+        if: inputs.environment != 'shared' && steps.infrastructure.outputs.exists != 'true'
+        run: pm migrate --env "$PM_ENV" --branch "$PM_BRANCH"
+      - name: Deploy applications and check health
+        if: inputs.environment != 'shared'
+        run: pm deploy --env "$PM_ENV" --branch "$PM_BRANCH"
