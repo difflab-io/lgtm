@@ -67,7 +67,7 @@ jobs:
   single:
     needs: plan
     if: needs.plan.outputs.mode == 'single'
-    runs-on: ${{ needs.plan.outputs.runner }}
+    runs-on: ${{ (needs.plan.outputs.runner == 'macos-14' && 'macos-latest') || needs.plan.outputs.runner }}
     permissions:
       contents: read
     steps:
@@ -77,13 +77,17 @@ jobs:
           fetch-tags: true
           submodules: ${{ needs.plan.outputs.submodules }}
           persist-credentials: false
+      - name: Ensure unzip and sh are on PATH on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\usr\bin'
       - name: Run complete flow
         uses: cloudvoyant/premise@v0
         with:
           command: flow
           flow: on-commit
           release: none
-          install-premise: pre-built
+          install-premise: ${{ runner.os == 'Windows' && 'build' || 'pre-built' }}
           channel: rc
           version: ${{ needs.plan.outputs.version }}
           output-dir: ${{ runner.temp }}/premise-files
@@ -100,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.runner || needs.plan.outputs.runner }}
+    runs-on: ${{ (matrix.runner == 'macos-14' && 'macos-latest') || matrix.runner || (needs.plan.outputs.runner == 'macos-14' && 'macos-latest') || needs.plan.outputs.runner }}
     permissions:
       contents: read
     steps:
@@ -110,13 +114,17 @@ jobs:
           fetch-tags: true
           submodules: ${{ needs.plan.outputs.submodules }}
           persist-credentials: false
+      - name: Ensure unzip and sh are on PATH on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\usr\bin'
       - name: Run scoped complete flow
         uses: cloudvoyant/premise@v0
         with:
           command: flow-matrix
           flow: on-commit
           release: none
-          install-premise: pre-built
+          install-premise: ${{ runner.os == 'Windows' && 'build' || 'pre-built' }}
           project: ${{ matrix.project }}
           platform: ${{ matrix.platform }}
           skip-root: true
